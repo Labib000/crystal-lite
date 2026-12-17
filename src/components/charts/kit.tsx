@@ -3,11 +3,10 @@
 import { useState, type ReactNode } from "react";
 import { faChartLine, faTable } from "@fortawesome/free-solid-svg-icons";
 import { Icon } from "@/components/ui/Icon";
-import type { Dimension } from "@/lib/reviews";
 
 // one colour per area everywhere. Checked for colour-blind separation on white;
 // orange and aqua are a bit light, so every chart also offers a table view
-export const AREA_COLOURS: Record<Dimension, string> = { output_quality: "#257de0", attendance: "#f47230", teamwork: "#00b894" };
+export { AREA_COLOURS } from "@/lib/colours";
 
 export const axisTick = { fontSize: 11, fill: "#6b7280" };
 export const gridStroke = "#eef0f4";
