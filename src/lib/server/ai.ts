@@ -51,7 +51,7 @@ export async function generateJson<T>({ feature, instructions, input, schema, ch
     const { data: hit } = await db().from("ai_cache").select("payload, created_at").eq("cache_key", key).maybeSingle();
     if (hit) {
       try {
-        return { data: check(hit.payload), cached: true, at: hit.created_at };
+        return { data: check(hit.payload), cached: true, at: new Date(hit.created_at).toISOString() };
       } catch {
         // stale shape, fall through and ask again
       }

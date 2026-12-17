@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
-import { faBullseye, faCalendarDays, faCommentDots, faSeedling, faWandMagicSparkles } from "@fortawesome/free-solid-svg-icons";
+import { faBullseye, faCalendarDays, faCommentDots, faSeedling } from "@fortawesome/free-solid-svg-icons";
 import { useSession } from "@/components/RequireRole";
 import { ScoreChart } from "@/components/reviews/ScoreChart";
 import { ScoreChips, scoreTone } from "@/components/reviews/ScoreChips";
@@ -11,9 +11,10 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { growthSummary, latestChange } from "@/lib/insights";
+import { latestChange } from "@/lib/insights";
 import { currentMonth, DIMENSIONS, monthLabel } from "@/lib/reviews";
 import { Card, Change, MyData } from "./bits";
+import { GrowthSummaryCard } from "./GrowthSummaryCard";
 import { useMyProgress } from "./MyProgress";
 
 export function MyOverview() {
@@ -42,7 +43,6 @@ export function MyOverview() {
           const thisMonth = currentMonth();
           const latest = reviews[0];
           const change = latestChange(reviews)!;
-          const summary = growthSummary(reviews, goals);
           const openGoals = goals.filter((g) => g.target_month === thisMonth && g.status === "open");
           const fresh = isNew(latest);
 
@@ -83,19 +83,7 @@ export function MyOverview() {
                 <Card title="Your scores over time" action={<span className="text-xs text-gray-400">{reviews.length} months</span>}>
                   <ScoreChart reviews={reviews} height={260} />
                 </Card>
-                <Card title="Your growth summary" icon={<Icon icon={faWandMagicSparkles} className="text-xs text-navy-light" />}>
-                  <ul className="space-y-2.5">
-                    {summary.map((line) => (
-                      <li key={line} className="flex gap-2.5 text-sm leading-relaxed text-gray-700">
-                        <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-navy-light" />
-                        {line}
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-4 text-xs text-gray-400">
-                    Based on your last {reviews.length} {reviews.length === 1 ? "review" : "reviews"}.
-                  </p>
-                </Card>
+                <GrowthSummaryCard reviews={reviews} goals={goals} manager={manager} />
               </div>
 
               <div className="grid items-start gap-5 lg:grid-cols-2">
