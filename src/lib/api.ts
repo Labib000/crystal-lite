@@ -45,6 +45,7 @@ export async function api<T>(path: string, { method, body, auth = true }: Option
 }
 
 // a full reload on purpose, so nothing from the old session stays in memory
-function hardNavigate(path: string) {
-  window.location.assign(path);
+export function hardNavigate(path: string, replace = false) {
+  if (replace) window.location.replace(path);
+  else window.location.assign(path);
 }

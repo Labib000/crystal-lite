@@ -25,3 +25,6 @@ supabase/.branches/
 .vercel
 .vscode/
 npm-debug.log*
+
+# submission doc, uploaded separately
+Crystal_People_Lite_Guide.pdf

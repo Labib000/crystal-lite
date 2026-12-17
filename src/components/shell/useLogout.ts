@@ -1,12 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { hardNavigate } from "@/lib/api";
 import { clearSession } from "@/lib/session";
 
 export function useLogout() {
-  const router = useRouter();
   return () => {
     clearSession();
-    router.replace("/login");
+    // full reload so the last user's pages don't linger in memory
+    hardNavigate("/login", true);
   };
 }

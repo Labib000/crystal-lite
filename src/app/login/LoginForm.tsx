@@ -34,6 +34,9 @@ export function LoginForm() {
     if (existing) router.replace(homeFor(existing.role));
   }, [existing, router]);
 
+  // next can keep this page alive in the background, so don't come back with a stuck spinner
+  useEffect(() => () => setBusy(false), []);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError("");
