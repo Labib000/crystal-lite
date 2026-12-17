@@ -14,6 +14,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { api, ApiError } from "@/lib/api";
+import type { DraftResult } from "@/lib/ai/draft";
+import type { Goal, GoalStatus } from "@/lib/goals";
 import {
   COMMENT_MAX,
   currentMonth,
@@ -29,10 +31,11 @@ import { MonthSwitcher } from "./MonthSwitcher";
 import { ScoreChart } from "./ScoreChart";
 import { ScoreChips } from "./ScoreChips";
 import { ScorePicker } from "./ScorePicker";
+import { AiDraftPanel, blankGoal, GoalCheckIn, goalTextProblem, NextGoals, type AiState, type NewGoal } from "./ReviewExtras";
 import { useMonthParam } from "./useMonthParam";
 
 type Person = { id: string; name: string; username: string; department: string; status: "active" | "archived" };
-type History = { employee: Person; reviews: Review[] };
+type History = { employee: Person; reviews: Review[]; goals: Goal[] };
 
 export function ReviewEditor() {
   const { id } = useParams<{ id: string }>();
@@ -53,8 +56,12 @@ export function ReviewEditor() {
 
   useEffect(() => {
     let live = true;
-    api<History>(`/api/employees/${id}/reviews`)
-      .then((res) => live && setData(res))
+    Promise.all([
+      api<Omit<History, "goals">>(`/api/employees/${id}/reviews`),
+      // goals are a nice-to-have here, the review still works without them
+      api<{ goals: Goal[] }>(`/api/employees/${id}/goals`).catch(() => ({ goals: [] })),
+    ])
+      .then(([res, g]) => live && setData({ ...res, goals: g.goals }))
       .catch((err: Error) => live && setError(err.message));
     return () => {
       live = false;
@@ -119,7 +126,7 @@ export function ReviewEditor() {
     );
   }
 
-  const { employee, reviews } = data;
+  const { employee, reviews, goals } = data;
   const existing = reviews.find((r) => r.month === month) ?? null;
   const previous = reviews.find((r) => r.month === shiftMonth(month, -1)) ?? null;
   const context = reviews.filter((r) => r.month < month);
@@ -187,6 +194,8 @@ export function ReviewEditor() {
               month={month}
               existing={existing}
               previous={previous}
+              dueGoals={goals.filter((g) => g.target_month === month)}
+              goalsSetHere={goals.filter((g) => !!existing && g.set_in_review_id === existing.id)}
               onDirty={(d) => (dirty.current = d)}
               onSaved={afterSave}
             />
@@ -235,11 +244,13 @@ type FormProps = {
   month: string;
   existing: Review | null;
   previous: Review | null;
+  dueGoals: Goal[];
+  goalsSetHere: Goal[];
   onDirty: (dirty: boolean) => void;
   onSaved: () => void;
 };
 
-function ReviewForm({ employee, month, existing, previous, onDirty, onSaved }: FormProps) {
+function ReviewForm({ employee, month, existing, previous, dueGoals, goalsSetHere, onDirty, onSaved }: FormProps) {
   const toast = useToast();
   const [scores, setScores] = useState<Record<Dimension, number | null>>({
     output_quality: existing?.output_quality ?? null,
@@ -250,9 +261,19 @@ function ReviewForm({ employee, month, existing, previous, onDirty, onSaved }: F
   const [showErrors, setShowErrors] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [notes, setNotes] = useState("");
+  const [ai, setAi] = useState<AiState>({ loading: false, error: null, draft: null });
+  const [statuses, setStatuses] = useState<Record<string, GoalStatus>>(() => Object.fromEntries(dueGoals.map((g) => [g.id, g.status])));
+  const [evidence, setEvidence] = useState<Record<string, string>>({});
+  const [newGoals, setNewGoals] = useState<NewGoal[]>([]);
 
+  const goalUpdates = dueGoals.filter((g) => statuses[g.id] !== g.status).map((g) => ({ id: g.id, status: statuses[g.id] }));
+  const goalsToAdd = newGoals.filter((g) => g.include && g.text.trim());
   const isDirty =
-    comment !== (existing?.comment ?? "") || DIMENSIONS.some((d) => scores[d.key] !== (existing?.[d.key] ?? null));
+    comment !== (existing?.comment ?? "") ||
+    DIMENSIONS.some((d) => scores[d.key] !== (existing?.[d.key] ?? null)) ||
+    goalUpdates.length > 0 ||
+    goalsToAdd.length > 0;
 
   useEffect(() => {
     onDirty(isDirty);
@@ -270,16 +291,29 @@ function ReviewForm({ employee, month, existing, previous, onDirty, onSaved }: F
     comment,
   });
   const filled = DIMENSIONS.filter((d) => scores[d.key]).map((d) => scores[d.key] as number);
+  const canDraft = filled.length === 3;
   const avg = filled.length ? (filled.reduce((a, b) => a + b, 0) / filled.length).toFixed(1) : "–";
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setShowErrors(true);
     setServerError(null);
-    if (Object.keys(problems).length) return;
+    if (Object.keys(problems).length || newGoals.some(goalTextProblem)) return;
     setSaving(true);
     try {
-      await api("/api/reviews", { method: "PUT", body: { employee_id: employee.id, month, ...scores, comment: comment.trim() } });
+      await api("/api/reviews", {
+        method: "PUT",
+        body: {
+          employee_id: employee.id,
+          month,
+          ...scores,
+          comment: comment.trim(),
+          goal_updates: goalUpdates,
+          new_goals: goalsToAdd.map((g) => ({ text: g.text.trim(), measure: g.measure.trim(), ai_suggested: g.ai })),
+          // the AI's "double-check" notes that were on screen, kept for the record
+          ...(ai.draft ? { ai_flags: ai.draft.warnings } : {}),
+        },
+      });
       onDirty(false);
       toast(existing ? "Review updated." : "Review saved.");
       onSaved();
@@ -288,6 +322,36 @@ function ReviewForm({ employee, month, existing, previous, onDirty, onSaved }: F
     } finally {
       setSaving(false);
     }
+  }
+
+  async function draft(again: boolean) {
+    setAi((a) => ({ ...a, loading: true, error: null }));
+    try {
+      const res = await api<DraftResult>("/api/ai/draft-review", {
+        method: "POST",
+        body: { employee_id: employee.id, month, scores, notes, again },
+      });
+      setAi({ loading: false, error: null, draft: res });
+      if (res.goal_checks.length) {
+        setStatuses((s) => ({ ...s, ...Object.fromEntries(res.goal_checks.map((c) => [c.goal_id, c.status])) }));
+        setEvidence(Object.fromEntries(res.goal_checks.map((c) => [c.goal_id, c.evidence])));
+      }
+      // swap in fresh suggestions but keep anything typed by hand
+      setNewGoals((rows) => {
+        const mine = rows.filter((r) => !r.ai);
+        const room = Math.max(0, 3 - mine.length - goalsSetHere.length);
+        return [...res.suggested_goals.slice(0, room).map((g) => blankGoal(true, g.text, g.measure)), ...mine];
+      });
+    } catch (err) {
+      setAi((a) => ({ ...a, loading: false, error: err instanceof ApiError ? err.message : "The AI helper isn't available right now. You can still do this by hand." }));
+    }
+  }
+
+  function applyDraft() {
+    if (!ai.draft) return;
+    const current = comment.trim();
+    if (current && current !== ai.draft.draft_comment && !window.confirm("Replace your comment with the AI draft?")) return;
+    setComment(ai.draft.draft_comment.slice(0, COMMENT_MAX));
   }
 
   return (
@@ -314,6 +378,8 @@ function ReviewForm({ employee, month, existing, previous, onDirty, onSaved }: F
           </span>
         </div>
 
+        <AiDraftPanel notes={notes} onNotes={setNotes} canDraft={canDraft} ai={ai} onDraft={draft} onUse={applyDraft} />
+
         <Textarea
           label="Comment"
           value={comment}
@@ -322,6 +388,18 @@ function ReviewForm({ employee, month, existing, previous, onDirty, onSaved }: F
           placeholder="What went well this month? What should they focus on next?"
           error={showErrors ? problems.comment : undefined}
           hint={`${comment.trim().length}/${COMMENT_MAX} · they'll see this on their timeline`}
+        />
+
+        {dueGoals.length > 0 && (
+          <GoalCheckIn goals={dueGoals} statuses={statuses} evidence={evidence} onChange={(gid, st) => setStatuses((s) => ({ ...s, [gid]: st }))} />
+        )}
+
+        <NextGoals
+          rows={newGoals}
+          onChange={setNewGoals}
+          alreadySet={goalsSetHere}
+          nextMonth={monthLabel(shiftMonth(month, 1))}
+          showErrors={showErrors}
         />
       </div>
 
