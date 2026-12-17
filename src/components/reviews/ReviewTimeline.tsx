@@ -3,18 +3,28 @@
 import { useEffect, useState } from "react";
 import { DIMENSIONS, monthLabel, type Review } from "@/lib/reviews";
 import { api } from "@/lib/api";
+import type { Goal } from "@/lib/goals";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ScoreChart } from "./ScoreChart";
-import { ScoreChips, scoreTone } from "./ScoreChips";
+import { scoreTone } from "./ScoreChips";
+import { TimelineList } from "./TimelineList";
 
-// chart + per-area averages + every review, newest first
+// chart + per-area averages + every review (and its goals), newest first
 export function ReviewTimeline({ employeeId, refreshKey }: { employeeId: string; refreshKey?: unknown }) {
   const [reviews, setReviews] = useState<Review[] | null>(null);
+  const [goals, setGoals] = useState<Goal[]>([]);
 
   useEffect(() => {
     let live = true;
-    api<{ reviews: Review[] }>(`/api/employees/${employeeId}/reviews`)
-      .then((res) => live && setReviews(res.reviews))
+    Promise.all([
+      api<{ reviews: Review[] }>(`/api/employees/${employeeId}/reviews`),
+      api<{ goals: Goal[] }>(`/api/employees/${employeeId}/goals`).catch(() => ({ goals: [] })),
+    ])
+      .then(([r, g]) => {
+        if (!live) return;
+        setReviews(r.reviews);
+        setGoals(g.goals);
+      })
       .catch(() => live && setReviews([]));
     return () => {
       live = false;
@@ -62,19 +72,7 @@ export function ReviewTimeline({ employeeId, refreshKey }: { employeeId: string;
       </div>
 
       <h3 className="mt-6 mb-3 text-sm font-semibold text-gray-900">Timeline</h3>
-      <ol className="relative space-y-5 border-l-2 border-gray-100 pl-5">
-        {reviews.map((r) => (
-          <li key={r.id} className="relative">
-            <span className="absolute top-1.5 -left-[27px] h-3 w-3 rounded-full border-2 border-white bg-navy-light ring-2 ring-navy-light/20" />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-gray-800">{monthLabel(r.month)}</span>
-              <ScoreChips scores={r} />
-            </div>
-            <p className="mt-1.5 text-sm text-gray-600">{r.comment}</p>
-            {r.manager_name && <p className="mt-1 text-xs text-gray-400">— {r.manager_name}</p>}
-          </li>
-        ))}
-      </ol>
+      <TimelineList reviews={reviews} goals={goals} />
     </section>
   );
 }

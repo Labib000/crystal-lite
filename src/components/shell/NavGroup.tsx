@@ -4,6 +4,7 @@ import Link from "next/link";
 import { faChevronDown } from "@fortawesome/free-solid-svg-icons";
 import { Icon } from "@/components/ui/Icon";
 import type { NavGroup as Group, NavLink } from "./nav";
+import { NavDot, useNavDot } from "./NavDots";
 
 const rowBase =
   "group/row relative flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-200";
@@ -38,6 +39,7 @@ export function NavSingle({
   rail: boolean;
   onNavigate: () => void;
 }) {
+  const dot = useNavDot(link.href);
   return (
     <Link
       href={link.href}
@@ -49,7 +51,11 @@ export function NavSingle({
     >
       <ActiveBar show={active} />
       <Icon icon={link.icon} className="shrink-0 text-[15px]" />
-      <span className={rail ? "sr-only" : "truncate"}>{link.label}</span>
+      <span className={rail ? "sr-only" : "truncate"}>
+        {link.label}
+        {dot && <span className="sr-only"> (new)</span>}
+      </span>
+      {dot && <NavDot rail={rail} />}
       <RailTooltip label={link.label} show={rail} />
     </Link>
   );
@@ -133,6 +139,7 @@ export function NavGroup({ group, open, rail, activeHref, onToggle, onNavigate }
                     />
                     <Icon icon={item.icon} className={`text-[13px] ${active ? "text-sky-300" : "text-white/40"}`} />
                     <span className="truncate">{item.label}</span>
+                    <SubDot href={item.href} />
                   </Link>
                 </li>
               );
@@ -142,4 +149,8 @@ export function NavGroup({ group, open, rail, activeHref, onToggle, onNavigate }
       </div>
     </div>
   );
+}
+
+function SubDot({ href }: { href: string }) {
+  return useNavDot(href) ? <NavDot /> : null;
 }
