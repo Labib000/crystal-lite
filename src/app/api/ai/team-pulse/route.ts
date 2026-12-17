@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/server/auth";
-import { aiFailure, generateJson, isObj, list, text } from "@/lib/server/ai";
+import { aiFailure, generateJson, isObj, LONG_TIMEOUT_MS, list, text } from "@/lib/server/ai";
 import { db } from "@/lib/server/db";
 import { json } from "@/lib/server/http";
 import { SUGGESTABLE_FLAGS, type PulsePerson, type PulseResult } from "@/lib/ai/pulse";
@@ -66,12 +66,14 @@ export async function GET(req: Request) {
   };
 
   try {
-    const { data, cached, at } = await generateJson<Omit<PulseResult, "people" | "generated_at" | "cached">>({
+    const { data, cached, at, stale } = await generateJson<Omit<PulseResult, "people" | "generated_at" | "cached" | "stale">>({
       feature: "team-pulse",
       instructions: INSTRUCTIONS,
       input,
       schema: SCHEMA,
       force: new URL(req.url).searchParams.get("refresh") === "1",
+      timeoutMs: LONG_TIMEOUT_MS,
+      lastGood: "team",
       check: (v) => {
         if (!isObj(v)) throw new Error("not an object");
         const headline = text(v.headline, 300);
@@ -90,6 +92,9 @@ export async function GET(req: Request) {
             .slice(0, 5);
         const at_risk = callouts(v.at_risk);
         const rising = callouts(v.rising);
+        // the rules already found people worth a look, so empty lists mean Gemini cut a corner
+        const signals = input.rule_based_signals;
+        if ((signals.needs_a_look.length && !at_risk.length) || (signals.improving.length && !rising.length)) throw new Error("lazy reply: empty lists");
         const flagged = new Set<string>();
         const suggested_flags = list(v.suggested_flags)
           .filter(isObj)
@@ -109,16 +114,19 @@ export async function GET(req: Request) {
         };
       },
     });
-    // flags can change after the answer was cached, so recheck against today's data
-    const fresh = (p: PulsePerson) => ({ ...p, flag_type: [...keys.values()].find((k) => k.id === p.id)?.flag_type ?? null });
+    // a fallback answer can be days old: drop anyone who's left and use today's flags
+    const today = new Map([...keys.values()].map((k) => [k.id, k]));
+    const current = <X extends { person: PulsePerson }>(list: X[]) =>
+      list.filter((x) => today.has(x.person.id)).map((x) => ({ ...x, person: { ...x.person, flag_type: today.get(x.person.id)!.flag_type } }));
     return json({
       ...data,
-      at_risk: data.at_risk.map((c) => ({ ...c, person: fresh(c.person) })),
-      rising: data.rising.map((c) => ({ ...c, person: fresh(c.person) })),
-      suggested_flags: data.suggested_flags.map((s) => ({ ...s, person: fresh(s.person) })).filter((s) => s.person.flag_type !== s.flag_type),
+      at_risk: current(data.at_risk),
+      rising: current(data.rising),
+      suggested_flags: current(data.suggested_flags).filter((s) => s.person.flag_type !== s.flag_type),
       people: reviewedPeople,
       generated_at: at,
       cached,
+      stale: !!stale,
     } satisfies PulseResult);
   } catch (err) {
     return aiFailure(err);

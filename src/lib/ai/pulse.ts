@@ -10,6 +10,8 @@ export type PulseResult = {
   people: number;
   generated_at: string;
   cached: boolean;
+  // Gemini didn't answer, so this is the last good pulse
+  stale: boolean;
 };
 
 export const SUGGESTABLE_FLAGS: FlagType[] = ["needs_attention", "top_performer", "probation"];

@@ -32,7 +32,7 @@ export default function Home() {
         <header className="relative mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <Logo variant="light" className="h-8 w-auto sm:h-9" priority />
-            <span className="hidden border-l border-white/25 pl-3 text-xs font-semibold tracking-[0.18em] text-white/70 uppercase sm:inline">People</span>
+            <span className="mb-2.5 hidden border-l border-white/25 pl-3 text-[11px] leading-5 font-semibold tracking-[0.2em] text-white/75 uppercase sm:inline">People</span>
           </div>
           <HomeLink look="bar" />
         </header>

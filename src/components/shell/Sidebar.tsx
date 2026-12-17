@@ -75,8 +75,9 @@ export function Sidebar({ nav, pathname, rail, mobileOpen, isDesktop, onClose, o
               <Logo variant="light" mark className="h-8 w-8 animate-fade-in" />
             ) : (
               <>
-                <Logo variant="light" className="h-8 w-auto animate-fade-in" />
-                <span className="border-l border-white/25 pl-3 text-xs font-semibold tracking-[0.18em] text-white/70 uppercase">
+                <Logo variant="light" className="h-9 w-auto animate-fade-in" />
+                {/* sits level with the "Crystal" wordmark, not the small line under it */}
+                <span className="mb-2.5 border-l border-white/25 pl-3 text-[11px] leading-5 font-semibold tracking-[0.2em] text-white/75 uppercase">
                   People
                 </span>
               </>
