@@ -1,0 +1,27 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+/build
+/coverage
+*.tsbuildinfo
+next-env.d.ts
+
+# env files - only the example gets committed
+.env*
+!.env.example
+
+# supabase cli
+supabase/.temp/
+supabase/.branches/
+
+# misc
+.DS_Store
+*.pem
+.vercel
+.vscode/
+npm-debug.log*

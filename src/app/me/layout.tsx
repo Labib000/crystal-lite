@@ -1,0 +1,10 @@
+import { RequireRole } from "@/components/RequireRole";
+import { AppShell } from "@/components/shell/AppShell";
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <RequireRole role="employee">
+      <AppShell>{children}</AppShell>
+    </RequireRole>
+  );
+}
