@@ -1,14 +1,16 @@
 import type { Goal } from "./goals";
-import { average, DIMENSIONS, type Dimension, type Review } from "./reviews";
+import { average, DIMENSIONS, type Dimension, type Scores } from "./reviews";
 
 // plain rules over the review history. The AI work later builds on top of these.
 
 type Change = { now: number; change: number | null };
+// anything with a month and the three scores - a full review works too
+export type Scored = Scores & { month: string };
 
 const round = (n: number) => Math.round(n * 10) / 10;
-const newestFirst = (reviews: Review[]) => [...reviews].sort((a, b) => b.month.localeCompare(a.month));
+const newestFirst = (reviews: Scored[]) => [...reviews].sort((a, b) => b.month.localeCompare(a.month));
 
-export function latestChange(reviews: Review[]) {
+export function latestChange(reviews: Scored[]) {
   const [latest, previous] = newestFirst(reviews);
   if (!latest) return null;
   const diff = (a: number, b?: number) => (b === undefined ? null : round(a - b));
@@ -22,23 +24,23 @@ export function latestChange(reviews: Review[]) {
   };
 }
 
-function recentAverages(reviews: Review[], take = 3) {
+function recentAverages(reviews: Scored[], take = 3) {
   const recent = newestFirst(reviews).slice(0, take);
   return DIMENSIONS.map((d) => ({ ...d, value: round(recent.reduce((s, r) => s + r[d.key], 0) / recent.length) }));
 }
 
-export function strongest(reviews: Review[]) {
+export function strongest(reviews: Scored[]) {
   if (!reviews.length) return null;
   return [...recentAverages(reviews)].sort((a, b) => b.value - a.value)[0];
 }
 
-export function toWatch(reviews: Review[]) {
+export function toWatch(reviews: Scored[]) {
   if (!reviews.length) return null;
   return [...recentAverages(reviews)].sort((a, b) => a.value - b.value)[0];
 }
 
 // how many months in a row a score has gone the same way, counting back from the latest
-export function streaks(reviews: Review[]) {
+export function streaks(reviews: Scored[]) {
   const list = newestFirst(reviews);
   return DIMENSIONS.map((d) => {
     let up = 0;
@@ -55,7 +57,7 @@ export function streaks(reviews: Review[]) {
 
 const lower = (label: string) => label.charAt(0).toLowerCase() + label.slice(1);
 
-export function growthSummary(reviews: Review[], goals: Goal[] = []): string[] {
+export function growthSummary(reviews: Scored[], goals: Goal[] = []): string[] {
   if (!reviews.length) return [];
   if (reviews.length === 1) {
     const best = strongest(reviews)!;
